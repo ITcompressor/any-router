@@ -15,7 +15,6 @@ import (
 	"maps"
 	"net"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"sort"
 	"strings"
@@ -116,7 +115,8 @@ func balanceCandidates(name string, members []string) []string {
 // ModelRef — имя модели в форме провайдера. Path-модели (llama.cpp без
 // --alias отдаёт абсолютный путь к gguf как id) — без двойного слэша:
 // разбиение по первому "/" в любом случае отделяет провайдера верно,
-// а форма "pcbig//opt/..." вводит в заблуждение.
+// а форма "pcbig//opt/..." вводит в заблуждение. Windows-путь ("C:\...")
+// слэш после провайдера сохраняет — SplitModel по первому "/" его не теряет.
 func ModelRef(provider, id string) string {
 	if strings.HasPrefix(id, "/") {
 		return provider + id
@@ -161,19 +161,33 @@ func aliasKey(provider, alias string) string {
 	return provider + "\x00" + alias
 }
 
-// IsPathID — ид модели — путь на бэкенде (llama.cpp без --alias).
+// IsPathID — ид модели — путь на бэкенде (llama.cpp без --alias):
+// unix-абсолютный "/opt/m.gguf" либо windows "C:\llm\m.gguf" / "C:/..."
+// (буква диска + \ или /) и UNC "\\server\share\m.gguf".
 func IsPathID(id string) bool {
-	return strings.HasPrefix(id, "/")
+	if strings.HasPrefix(id, "/") || strings.HasPrefix(id, `\`) {
+		return true
+	}
+	// Буква диска: "C:\..." / "C:/..."
+	if len(id) >= 3 && id[1] == ':' && (id[2] == '\\' || id[2] == '/') {
+		return id[0] >= 'A' && id[0] <= 'Z' || id[0] >= 'a' && id[0] <= 'z'
+	}
+	return false
 }
 
 // PathAlias — авто-алиас пути: basename без расширения
-// ("/opt/m/Qwen3.8.gguf" → "Qwen3.8").
+// ("/opt/m/Qwen3.8.gguf" → "Qwen3.8"; windows "C:\llm\models\q.gguf"
+// → "q"). Разделители обрабатываются вручную: filepath.Base на linux
+// не видит "\", а роутер живёт на linux, бэкенды — на обеих ОС.
 func PathAlias(pathID string) string {
-	base := filepath.Base(pathID)
-	if base == "." || base == "/" || base == "" {
+	base := pathID[strings.LastIndexAny(pathID, `/\`)+1:]
+	if base == "" || base == "." || base == ".." {
 		return ""
 	}
-	return strings.TrimSuffix(base, filepath.Ext(base))
+	if dot := strings.LastIndexByte(base, '.'); dot > 0 {
+		base = base[:dot]
+	}
+	return base
 }
 
 // aliasLookup — цель для алиаса из кэша (срок не истёк).

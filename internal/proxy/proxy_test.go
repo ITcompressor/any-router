@@ -546,6 +546,9 @@ func TestModelRef(t *testing.T) {
 	if got := ModelRef("pcbig", "/opt/m.gguf"); got != "pcbig/opt/m.gguf" {
 		t.Errorf("path-модель — без двойного слэша: %q", got)
 	}
+	if got := ModelRef("msi_llamacpp", `C:\llm\models\m.gguf`); got != `msi_llamacpp/C:\llm\models\m.gguf` {
+		t.Errorf("windows path-модель: %q", got)
+	}
 }
 
 func TestPathAlias(t *testing.T) {
@@ -553,6 +556,10 @@ func TestPathAlias(t *testing.T) {
 		{"/opt/llm/models/Qwen3.8-27B-UD-IQ4_XS.gguf", "Qwen3.8-27B-UD-IQ4_XS"},
 		{"/a/b/model.gguf", "model"},
 		{"/a/b/нет-расширения", "нет-расширения"},
+		{`C:\llm\models\Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf`, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002"},
+		{"C:/llm/models/q.gguf", "q"},
+		{`\\server\share\model.gguf`, "model"},
+		{`C:\`, ""},
 		{"/", ""},
 		{"/.", ""},
 	}
@@ -563,6 +570,12 @@ func TestPathAlias(t *testing.T) {
 	}
 	if !IsPathID("/opt/x.gguf") || IsPathID("llama3") {
 		t.Errorf("IsPathID сломан")
+	}
+	if !IsPathID(`C:\llm\m.gguf`) || !IsPathID("C:/llm/m.gguf") || !IsPathID(`\\server\share\m.gguf`) {
+		t.Errorf("windows-пути должны быть path-ид: IsPathID сломан")
+	}
+	if IsPathID(`models\m.gguf`) || IsPathID("1:\\x") {
+		t.Errorf("относительный/не-диск не path-ид")
 	}
 }
 
