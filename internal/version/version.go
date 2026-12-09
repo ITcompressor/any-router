@@ -11,7 +11,8 @@ var (
 	// Version — версия any-router. Переменная (не константа):
 	// переопределяется -ldflags при сборке; повышать при каждом изменении,
 	// затрагивающем CLI.
-	Version = "v0.3.0"
+	// v0.3.1 — auto-aliases for Windows/UNC llama.cpp path ids
+	Version = "v0.3.1"
 	// Commit и BuildTime — метаданные сборки (-ldflags при сборке).
 	Commit    = "dev"
 	BuildTime = "unknown"
