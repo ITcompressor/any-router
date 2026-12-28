@@ -36,11 +36,10 @@ type Upstream struct {
 // но не бесконечными).
 const maxBody = 64 << 20
 
-// upstreamClient — HTTP-клиент для апстримов: таймауты на соединение
-// и заголовки (холодный старт llama-сервера занимает минуты), тела стрима
-// без таймаута — его гонит контекст запроса клиента.
-var upstreamClient = &http.Client{
-	Transport: &http.Transport{
+// upstreamTransport — параметры соединений к апстримам; headerTimeout —
+// сколько ждать заголовок ответа (холодный старт llama-сервера занимает минуты).
+func upstreamTransport(headerTimeout time.Duration) *http.Transport {
+	return &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		DialContext:           (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext,
 		ForceAttemptHTTP2:     true,
@@ -48,8 +47,28 @@ var upstreamClient = &http.Client{
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
-		ResponseHeaderTimeout: 5 * time.Minute,
-	},
+		ResponseHeaderTimeout: headerTimeout,
+	}
+}
+
+// upstreamClient — HTTP-клиент для апстримов: таймауты на соединение
+// и заголовки, тела стрима без таймаута — их гонит контекст запроса клиента.
+var upstreamClient = &http.Client{Transport: upstreamTransport(5 * time.Minute)}
+
+// audioClient — клиент для /v1/audio/speech: синтез отвечает одним бинарным
+// телом и только по готовности (длинный текст на CPU/MPS — десятки минут),
+// поэтому потолок ожидания заголовка здесь 30 минут.
+var audioClient = &http.Client{Transport: upstreamTransport(30 * time.Minute)}
+
+// isAudioPath — маршрут синтеза речи (OpenAI Audio API).
+func isAudioPath(path string) bool { return path == "/v1/audio/speech" }
+
+// clientFor — клиент апстрима по пути запроса.
+func clientFor(path string) *http.Client {
+	if isAudioPath(path) {
+		return audioClient
+	}
+	return upstreamClient
 }
 
 // WriteError пишет JSON-ошибку в формате OpenAI (error.message).
@@ -527,8 +546,8 @@ func Chat(w http.ResponseWriter, r *http.Request, res ProviderSource, log *loggi
 			continue // участник алиаса с мёртвым/удалённым провайдером — пропускаем
 		}
 		var capd *capture
-		if call != nil {
-			capd = &capture{} // захват тела апстрима для экспорта — только под rec
+		if call != nil && !isAudioPath(r.URL.Path) {
+			capd = &capture{} // захват тела апстрима для экспорта — только под rec (не аудио: тело бинарное)
 			call.Provider, call.Failed, call.UpstreamModel = c.provider, "", ""
 		}
 		// Авто-алиас: "pcbig/Qwen3.8-27B" → "/opt/llm/models/…gguf" (см. файл).
@@ -841,7 +860,7 @@ func forward(w http.ResponseWriter, r *http.Request, up Upstream, body []byte, c
 	// как строку → 422 «Input should be a valid dictionary or object»
 	req.Header.Set("Content-Type", "application/json")
 	applyAuth(req, up)
-	resp, err := upstreamClient.Do(req)
+	resp, err := clientFor(r.URL.Path).Do(req)
 	if err != nil {
 		return errUp("апстрим %s недоступен: %v", up.BaseURL, err)
 	}

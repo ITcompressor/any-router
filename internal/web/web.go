@@ -118,6 +118,11 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/v1/", s.bearerAuth(v1))
 
 	// /admin — веб-админка, админ-токен (Bearer | cookie | ?token=).
+	// TTS-отладка в админке (вкладка «TTS»): модели/голоса/синтез — JSON, тот же админ-токен
+	mux.Handle("GET /admin/api/tts/models", s.adminAuth(http.HandlerFunc(s.adminTTSModels)))
+	mux.Handle("GET /admin/api/tts/voices", s.adminAuth(http.HandlerFunc(s.adminTTSVoices)))
+	mux.Handle("POST /admin/api/tts/speech", s.adminAuth(http.HandlerFunc(s.adminTTSSpeech)))
+
 	mux.Handle("/admin", s.adminAuth(http.HandlerFunc(s.admin)))
 	mux.Handle("/admin/", s.adminAuth(http.HandlerFunc(s.admin)))
 

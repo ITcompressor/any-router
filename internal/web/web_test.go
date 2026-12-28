@@ -348,6 +348,20 @@ func TestV1UnsupportedPath404(t *testing.T) {
 	}
 }
 
+// TestV1AudioSpeechRouted — /v1/audio/speech маршрутизируется по модели из
+// тела (не 404): провайдера нет — 400 с перечнем, как у чата.
+func TestV1AudioSpeechRouted(t *testing.T) {
+	s := newTestServer(t)
+	tok, _ := s.st.NewAPIToken(store.Token{ID: "client"})
+	req := httptest.NewRequest(http.MethodPost, "/v1/audio/speech", strings.NewReader(`{"model":"tts/qwen3-tts","input":"Привет"}`))
+	req.Header.Set("Authorization", "Bearer "+tok.Token)
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest {
+		t.Errorf("POST /v1/audio/speech без провайдера: код %d, хочу 400 (маршрут есть), тело %s", rec.Code, rec.Body)
+	}
+}
+
 // postForm — POST с urlencoded формой.
 func postForm(t *testing.T, target, form string) *http.Request {
 	t.Helper()

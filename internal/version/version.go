@@ -11,8 +11,14 @@ var (
 	// Version — версия any-router. Переменная (не константа):
 	// переопределяется -ldflags при сборке; повышать при каждом изменении,
 	// затрагивающем CLI.
+	// v0.4.0 — TTS: маршрут POST /v1/audio/speech (синтез речи OpenAI Audio API —
+	// провайдер TTS-сервиса soft/tts; бинарный ответ апстрима и его заголовки клиенту
+	// как есть, ожидание заголовка апстрима до 30 минут, тело не пишется в Langfuse);
+	// вкладка админки «TTS» (модели TTS из кэша, голоса провайдера, фильтр по
+	// провайдеру, синтез с плеером — /admin/api/tts/{models,voices,speech}); пример
+	// curl в «Примерах вызова» для qwen3-tts
 	// v0.3.1 — auto-aliases for Windows/UNC llama.cpp path ids
-	Version = "v0.3.1"
+	Version = "v0.4.0"
 	// Commit и BuildTime — метаданные сборки (-ldflags при сборке).
 	Commit    = "dev"
 	BuildTime = "unknown"

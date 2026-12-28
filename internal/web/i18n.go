@@ -42,6 +42,7 @@ type adminStrings struct {
 	TabBalances  string
 	TabLangfuse  string
 	TabExamples  string
+	TabTTS       string // вкладка «TTS» (отладка синтеза речи)
 
 	// Провайдеры
 	ProvHead      string // h2
@@ -120,6 +121,24 @@ type adminStrings struct {
 	SaveBtn        string
 
 	// Примеры вызова
+	TtsHead         string // h2 вкладки TTS
+	TtsHint         string // подсказка вкладки
+	TtsProvider     string // label «провайдер» — фильтр моделей TTS
+	TtsAllProviders string // «все провайдеры» в фильтре
+	TtsModel        string // label «модель»
+	TtsVoice        string // label «голос»
+	TtsVoiceNo      string // вариант «список голосов недоступен — введите имя»
+	TtsInstruct     string // label «манера речи»
+	TtsSpeed        string // label «темп»
+	TtsFormat       string // label «формат»
+	TtsText         string // label «текст»
+	TtsRun          string // кнопка
+	TtsRunning      string // статус «синтезируется…»
+	TtsResult       string // подпись результата (%s — длительность, %s — время)
+	TtsNoModels     string // нет TTS-моделей: подсказка
+	TtsPlay         string // подсказка к плееру
+	TtsSave         string // «скачать»
+	TtsErr          string // заголовок ошибки
 	ExHead          string // h2
 	ExHintFmt       string // подсказка вкладки: %s — base_url (с &lt;url&gt;-сущностью; вывод — template.HTML)
 	ExTokenLabel    string
@@ -129,6 +148,7 @@ type adminStrings struct {
 	ExChatCaption   string // muted-хвосты h3
 	ExEmbedCaption  string
 	ExSysoneCaption string
+	ExAudioCaption  string // POST /v1/audio/speech
 	ExModelsCaption string
 	CopyBtnTitle    string
 	ExTokenSuffix   string // «API: » в option API-токенов
@@ -245,6 +265,7 @@ var ruAdmin = adminStrings{
 	TabBalances:  "Балансировка",
 	TabLangfuse:  "Langfuse",
 	TabExamples:  "Примеры вызова",
+	TabTTS:       "TTS",
 
 	// Провайдеры
 	ProvHead:      "Провайдеры (baseurl — OpenAI-совместимый апстрим, включая /v1)",
@@ -323,6 +344,24 @@ var ruAdmin = adminStrings{
 	SaveBtn:        "сохранить",
 
 	// Примеры вызова
+	TtsHead:         "Синтез речи (TTS) — проверка",
+	TtsHint:         "Голос, манера речи и темп — как в запросе /v1/audio/speech; ответ тот же, что получит клиент. Модели берутся из списка /v1/models (id с «tts»), голоса — у провайдера (/v1/voices).",
+	TtsProvider:     "провайдер",
+	TtsAllProviders: "все провайдеры",
+	TtsModel:        "модель",
+	TtsVoice:        "голос",
+	TtsVoiceNo:      "список голосов недоступен — введите имя (ryan, serega…)",
+	TtsInstruct:     "манера речи (instructions)",
+	TtsSpeed:        "темп",
+	TtsFormat:       "формат",
+	TtsText:         "текст",
+	TtsRun:          "Синтезировать",
+	TtsRunning:      "синтезируется… (на CPU/MPS — до нескольких минут)",
+	TtsResult:       "готово: %s с звука, за %s с; кэш %s, перегенераций %s",
+	TtsNoModels:     "В кэше нет моделей TTS: добавьте TTS-провайдер (baseurl — /v1 сервиса soft/tts) на вкладке «Провайдеры» и обновите модели (⟳).",
+	TtsPlay:         "Прослушать результат",
+	TtsSave:         "скачать",
+	TtsErr:          "Ошибка синтеза",
 	ExHead:          "Примеры вызова",
 	ExHintFmt:       "Выберите токен и модель — curl подставит их автоматически;\nнабор примеров определяется capabilities модели (completion → чат,\nembedding → эмбеддинги, decision → systemone; capabilities неизвестны —\nпоказан чат). адрес — base_url запуска (%s;\nпереопределить: -base-url &lt;url&gt;).",
 	ExTokenLabel:    "токен",
@@ -332,6 +371,7 @@ var ruAdmin = adminStrings{
 	ExChatCaption:   "(проверка модели строкой «ping»)",
 	ExEmbedCaption:  "(эмбеддинг строки «ping»)",
 	ExSysoneCaption: "(decision-API бэкенда)",
+	ExAudioCaption:  "(синтез речи TTS-провайдером: wav-файл + X-Audio-Duration)",
 	ExModelsCaption: "(что доступно)",
 	CopyBtnTitle:    "копировать пример",
 	ExTokenSuffix:   "API: ",
@@ -390,6 +430,7 @@ var enAdmin = adminStrings{
 	TabBalances:  "Load balancing",
 	TabLangfuse:  "Langfuse",
 	TabExamples:  "Call examples",
+	TabTTS:       "TTS",
 
 	// Providers
 	ProvHead:      "Providers (baseurl — OpenAI-compatible upstream, including /v1)",
@@ -468,6 +509,24 @@ var enAdmin = adminStrings{
 	SaveBtn:        "save",
 
 	// Call examples
+	TtsHead:         "Speech synthesis (TTS) — check",
+	TtsHint:         "Voice, instructions and speed — as in the /v1/audio/speech request; the response is what a client gets. Models come from the /v1/models list (ids with «tts»), voices — from the provider (/v1/voices).",
+	TtsProvider:     "provider",
+	TtsAllProviders: "all providers",
+	TtsModel:        "model",
+	TtsVoice:        "voice",
+	TtsVoiceNo:      "voice list unavailable — type a name (ryan, serega…)",
+	TtsInstruct:     "instructions",
+	TtsSpeed:        "speed",
+	TtsFormat:       "format",
+	TtsText:         "text",
+	TtsRun:          "Synthesize",
+	TtsRunning:      "synthesizing… (minutes on CPU/MPS)",
+	TtsResult:       "done: %s s of audio in %s s; cached %s, retried %s",
+	TtsNoModels:     "No TTS models in the cache: add a TTS provider (baseurl — /v1 of the soft/tts service) on the Providers tab and refresh the models (⟳).",
+	TtsPlay:         "Play the result",
+	TtsSave:         "download",
+	TtsErr:          "Synthesis error",
 	ExHead:          "Call examples",
 	ExHintFmt:       "Pick the token and model — curl substitutes them automatically;\nthe set of examples is determined by the model's capabilities (completion → chat,\nembedding → embeddings, decision → systemone; if capabilities are unknown —\nchat is shown). the address is the run's base_url (%s;\noverride: -base-url &lt;url&gt;).",
 	ExTokenLabel:    "token",
@@ -477,6 +536,7 @@ var enAdmin = adminStrings{
 	ExChatCaption:   "(model check with the string «ping»)",
 	ExEmbedCaption:  "(embedding of the string «ping»)",
 	ExSysoneCaption: "(backend decision API)",
+	ExAudioCaption:  "(speech synthesis by a TTS provider: wav file + X-Audio-Duration)",
 	ExModelsCaption: "(what is available)",
 	CopyBtnTitle:    "copy example",
 	ExTokenSuffix:   "API: ",

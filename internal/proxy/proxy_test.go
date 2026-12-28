@@ -1,6 +1,7 @@
 package proxy
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -1045,5 +1046,39 @@ func TestChatBalanceStickyRemovedMember(t *testing.T) {
 	mu.Unlock()
 	if last == pinned {
 		t.Errorf("запрос снова ушел выбывшему участнику %q", last)
+	}
+}
+
+// TestAudioSpeechPassthrough — /v1/audio/speech: модель переименована как в
+// чате, ответ апстрима (бинарное аудио + его заголовки) уходит клиенту как есть.
+func TestAudioSpeechPassthrough(t *testing.T) {
+	audio := []byte{0x52, 0x49, 0x46, 0x46, 0x00, 0x01, 0x02, 0x03, 0xFF}
+	var seenPath, seenModel string
+	up, srv := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		seenPath = r.URL.Path
+		var body struct {
+			Model string `json:"model"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		seenModel = body.Model
+		w.Header().Set("Content-Type", "audio/wav")
+		w.Header().Set("X-Audio-Duration", "12.345")
+		w.WriteHeader(http.StatusOK)
+		w.Write(audio)
+	})
+	defer srv.Close()
+	req := httptest.NewRequest(http.MethodPost, "/v1/audio/speech", strings.NewReader(`{"model":"tts/qwen3-tts","input":"Привет","voice":"ryan"}`))
+	rec := httptest.NewRecorder()
+	if err := Chat(rec, req, resolverMock{"tts": up}, logging.NewWriter(&strings.Builder{}, "error"), nil, "", nil); err != nil {
+		t.Fatalf("Chat: %v", err)
+	}
+	if seenPath != "/v1/audio/speech" || seenModel != "qwen3-tts" {
+		t.Fatalf("апстрим: путь %q модель %q, хочу /v1/audio/speech qwen3-tts", seenPath, seenModel)
+	}
+	if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), audio) {
+		t.Fatalf("ответ: статус %d тело %x", rec.Code, rec.Body.Bytes())
+	}
+	if rec.Header().Get("Content-Type") != "audio/wav" || rec.Header().Get("X-Audio-Duration") != "12.345" {
+		t.Fatalf("заголовки: %v", rec.Header())
 	}
 }

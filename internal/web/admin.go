@@ -132,6 +132,13 @@ var adminPage = template.Must(template.New("admin").
  .tab:hover { background: var(--surface); color: var(--fg); }
  .tab.active { background: var(--card); border: 1px solid var(--border); border-bottom: 1px solid var(--card); color: var(--fg); font-weight: 600; margin-bottom: -1px; }
  .pane { display: none; }
+ /* TTS-отладка: форма в две колонки (лейбл → поле), как поле-сетка */
+ .ttsform { display: grid; grid-template-columns: 12rem 1fr; gap: .55rem .8rem; align-items: center; max-width: 46rem; }
+ .ttsform .frow { display: contents; }
+ .ttsform label { font-size: .9rem; text-align: right; }
+ .ttsform input, .ttsform select, .ttsform textarea { width: 100%; box-sizing: border-box; font: inherit; }
+ .ttsform .actions button { grid-column: 1 / -1; }
+ #tts-audio { width: 100%; max-width: 40rem; display: block; margin: .5rem 0; }
  .pane.active { display: block; background: var(--card); border: 1px solid var(--border); border-top: none; border-radius: 0 0 .7rem .7rem; padding: 1.15rem 1.35rem 1.25rem; }
  .iconbtn { border: none; background: none; cursor: pointer; padding: 0 .25rem; font-size: .95rem; color: var(--icon); border-radius: .3rem; }
  .iconbtn:hover { color: var(--icon-hover); background: var(--surface); }
@@ -167,6 +174,7 @@ var adminPage = template.Must(template.New("admin").
  <button type="button" class="tab" data-pane="balances">{{.Str.TabBalances}}</button>
  <button type="button" class="tab" data-pane="langfuse">{{.Str.TabLangfuse}}</button>
  <button type="button" class="tab" data-pane="examples">{{.Str.TabExamples}}</button>
+ <button type="button" class="tab" data-pane="tts">{{.Str.TabTTS}}</button>
 </nav>
 
 <!-- ══ Провайдеры ══ -->
@@ -378,6 +386,13 @@ var adminPage = template.Must(template.New("admin").
  <button type="button" class="iconbtn copybtn" title="{{.Str.CopyBtnTitle}}" onclick="copyPre('ex-systemone', this)">⧉</button>
 </div>
 </div>
+<div id="row-audio" hidden>
+<h3>POST /v1/audio/speech <span class="muted">({{.Str.ExAudioCaption}})</span></h3>
+<div class="exblock">
+ <pre class="example" id="ex-audio"><code></code></pre>
+ <button type="button" class="iconbtn copybtn" title="{{.Str.CopyBtnTitle}}" onclick="copyPre('ex-audio', this)">⧉</button>
+</div>
+</div>
 <h3>GET /v1/models <span class="muted">({{.Str.ExModelsCaption}})</span></h3>
 <div class="exblock">
  <pre class="example" id="ex-models-list"><code></code></pre>
@@ -387,12 +402,42 @@ var adminPage = template.Must(template.New("admin").
 <p class="muted" id="ex-hint"></p>
 </div>
 
+<!-- ══ TTS: отладка синтеза речи ══ -->
+<div id="pane-tts" class="pane">
+<h2>{{.Str.TtsHead}}</h2>
+<p class="muted">{{.Str.TtsHint}}</p>
+<p class="notice err" id="tts-nomodels" hidden>{{.Str.TtsNoModels}}</p>
+<div class="ttsform">
+ <div class="frow"><label for="tts-provider">{{.Str.TtsProvider}}</label>
+  <select id="tts-provider" onchange="ttsProviderChanged()"><option value="">{{.Str.TtsAllProviders}}</option></select></div>
+ <div class="frow"><label for="tts-model">{{.Str.TtsModel}}</label>
+  <select id="tts-model" onchange="ttsModelsChanged()"><option value="">…</option></select></div>
+ <div class="frow"><label for="tts-voice">{{.Str.TtsVoice}}</label>
+  <span class="flexline"><select id="tts-voice-list" onchange="if (this.value) document.getElementById('tts-voice').value = this.value"></select>
+  <input id="tts-voice" value="" placeholder="ryan / serega"></span></div>
+ <div class="frow"><label for="tts-instruct">{{.Str.TtsInstruct}}</label>
+  <input id="tts-instruct" placeholder="Спокойный лектор: говорит ясно и в меру медленно"></div>
+ <div class="frow"><label for="tts-speed">{{.Str.TtsSpeed}}</label>
+  <span class="flexline"><input id="tts-speed" type="number" min="0.5" max="2" step="0.05" value="1">
+  <label class="muted" for="tts-format">{{.Str.TtsFormat}}</label>
+  <select id="tts-format"><option value="wav" selected>wav</option><option value="mp3">mp3</option></select></span></div>
+ <div class="frow"><label for="tts-text">{{.Str.TtsText}}</label>
+  <textarea id="tts-text" rows="4" placeholder="Текст для озвучки (длинный режется по предложениям автоматически)">Порты и адаптеры: ядро домена не знает ни о базах, ни о брокерах. Оно обращается к интерфейсам, а инфраструктура их реализует.</textarea></div>
+ <div class="frow actions"><button type="button" id="tts-run" onclick="ttsRun()">{{.Str.TtsRun}}</button></div>
+</div>
+<p class="muted" id="tts-status" aria-live="polite"></p>
+<div id="tts-result" hidden>
+ <audio id="tts-audio" controls preload="metadata"></audio>
+ <div class="flexline"><a id="tts-save" class="iconbtn" title="{{.Str.TtsSave}}" download="speech.wav">⤓ {{.Str.TtsSave}}</a></div>
+</div>
+<p class="notice err" id="tts-error" hidden></p>
+</div>
 <script>
 var STR = {{.Str}}; // строки интерфейса (язык сессии: cookie any_router_lang / yaml lang)
 var urlToken = '{{.URLToken}}';
 // вкладки: ?tab= (диплинк, только из белого списка) → вкладка после мутации →
 // localStorage → первая.
-var TABS = ['providers', 'tokens', 'balances', 'langfuse', 'examples'];
+var TABS = ['providers', 'tokens', 'balances', 'langfuse', 'examples', 'tts'];
 var urlTab = new URLSearchParams(location.search).get('tab') || '';
 if (TABS.indexOf(urlTab) < 0) { urlTab = ''; } // чужой ?tab= — молча фолбэк
 var initialTab = urlTab || '{{.ActiveTab}}' || localStorage.getItem('any_router_tab') || 'providers';
@@ -520,6 +565,11 @@ function buildExamples() {
   document.getElementById('row-chat').hidden = !!model && !!caps && !hasCap(caps, 'completion');
   document.getElementById('row-embed').hidden = !model || !hasCap(caps, 'embedding');
   document.getElementById('row-sysone').hidden = !model || !hasCap(caps, 'decision');
+  // синтез речи: TTS-провайдер (soft/tts) не отдаёт capabilities — узнаём модель
+  // по имени (qwen3-tts); базовый чат-пример для неё не показываем
+  var isTTS = !!model && /(^|\/)(qwen3-tts)$/.test(model);
+  document.getElementById('row-audio').hidden = !isTTS;
+  if (isTTS) document.getElementById('row-chat').hidden = true;
   var chatSnippet = 'curl -s ' + origin + '/v1/chat/completions \\\n' +
     "  -H 'Authorization: Bearer " + tok + "' \\\n" +
     '  -H \'Content-Type: application/json\' \\\n' +
@@ -555,6 +605,19 @@ function buildExamples() {
         }
       }
     }) + "' | jq";
+  // audio/speech — OpenAI Audio API: бинарный ответ (wav по умолчанию), поэтому
+  // curl пишет файл, а не конвейер в jq; заголовок X-Audio-Duration — длина в секундах
+  var audioEl = document.getElementById('ex-audio').querySelector('code');
+  var audioSnippet = 'curl -s ' + origin + '/v1/audio/speech -o speech.wav -D - \\\n' +
+    "  -H 'Authorization: Bearer " + tok + "' \\\n" +
+    '  -H \'Content-Type: application/json\' \\\n' +
+    "  -d '" + jsonLiteral({
+      model: model || STR.PickModel,
+      input: 'Привет! Это проба синтеза речи.',
+      voice: 'ryan',
+      instructions: 'Спокойный лектор'
+    }) + "'";
+  audioEl.textContent = audioSnippet;
   chat.textContent = chatSnippet;
   emb.textContent = embSnippet;
   sysone.textContent = sysoneSnippet;
@@ -932,6 +995,140 @@ function tokEditReset() {
   document.getElementById('tok-submit').textContent = STR.TokCreateBtn;
   document.getElementById('tok-cancel').hidden = true;
 }
+// ── вкладка «TTS»: отладка синтеза речи ─────────────────────────────────────
+// Модели TTS — из кэша (/admin/api/tts/models, id с «tts»); голоса — у провайдера
+// выбранной модели (/admin/api/tts/voices); синтез — POST /admin/api/tts/speech,
+// ответ — аудио-байты (+ X-Audio-Duration и др.), ошибки — JSON {error}.
+var ttsVoicesCache = {};
+var ttsAllModels = [];      // все TTS-модели кэша (id — provider/model)
+function ttsProviderOf(model) {
+  var i = String(model).indexOf('/');
+  return i > 0 ? model.slice(0, i) : '';
+}
+function ttsModels() {       // модели выбранного провайдера (пустой провайдер — все)
+  var p = document.getElementById('tts-provider').value;
+  return ttsAllModels.filter(function (m) { return !p || ttsProviderOf(m.id) === p; });
+}
+function ttsInit() {
+  var url = '/admin/api/tts/models' + (urlToken ? '?token=' + urlToken : '');
+  fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+    ttsAllModels = ((d && d.data) || []).map(function (m) { return m.id; });
+    // провайдеры — у кого есть TTS-модели; по умолчанию первый
+    var ps = [];
+    ttsAllModels.forEach(function (id) { var p = ttsProviderOf(id); if (p && ps.indexOf(p) < 0) ps.push(p); });
+    var psel = document.getElementById('tts-provider');
+    psel.innerHTML = '<option value="">' + STR.TtsAllProviders + '</option>';
+    ps.forEach(function (p) {
+      var o = document.createElement('option');
+      o.value = p;
+      o.textContent = p;
+      psel.appendChild(o);
+    });
+    if (ps.length) psel.value = ps[0];
+    document.getElementById('tts-nomodels').hidden = ttsAllModels.length > 0;
+    ttsProviderChanged();
+  }).catch(function () { document.getElementById('tts-status').textContent = STR.FetchFailed; });
+}
+function ttsProviderChanged() {
+  var sel = document.getElementById('tts-model');
+  var list = ttsModels();
+  sel.innerHTML = '';
+  list.forEach(function (id) {
+    var o = document.createElement('option');
+    o.value = id;
+    o.textContent = id;
+    sel.appendChild(o);
+  });
+  if (list.length) sel.value = list[0];
+  ttsModelsChanged();
+}
+function ttsModelsChanged() {
+  var provider = ttsProviderOf(document.getElementById('tts-model').value);
+  var voice = document.getElementById('tts-voice');
+  voice.value = '';
+  if (!provider || ttsVoicesCache[provider]) { ttsFillVoices(provider); return; }
+  var url = '/admin/api/tts/voices?provider=' + encodeURIComponent(provider) + (urlToken ? '&token=' + urlToken : '');
+  fetch(url).then(function (r) { return r.json(); }).then(function (d) {
+    ttsVoicesCache[provider] = (d && d.voices) || [];
+    ttsFillVoices(provider);
+  }).catch(function () { ttsVoicesCache[provider] = []; ttsFillVoices(provider); });
+}
+function ttsFillVoices(provider) {
+  var sel = document.getElementById('tts-voice-list');
+  var list = provider ? (ttsVoicesCache[provider] || []) : [];
+  sel.innerHTML = '';
+  if (!list.length) {
+    var o = document.createElement('option');
+    o.value = '';
+    o.textContent = STR.TtsVoiceNo;
+    sel.appendChild(o);
+    return;
+  }
+  var en = STR.Lang === 'en';
+  list.forEach(function (v) {
+    var o = document.createElement('option');
+    o.value = v.name;
+    o.textContent = v.name + ' — ' + (v.kind === 'clone' ? (en ? 'clone' : 'клон') : (en ? 'voice' : 'тембр')) + (v.desc ? ' (' + v.desc + ')' : '');
+    sel.appendChild(o);
+  });
+  document.getElementById('tts-voice').value = list[0].name;
+}
+function ttsURL(path) { return path + (urlToken ? (path.indexOf('?') > 0 ? '&' : '?') + 'token=' + urlToken : ''); }
+function ttsRun() {
+  var btn = document.getElementById('tts-run');
+  var status = document.getElementById('tts-status');
+  var errBox = document.getElementById('tts-error');
+  var result = document.getElementById('tts-result');
+  var model = document.getElementById('tts-model').value;
+  var text = document.getElementById('tts-text').value.trim();
+  if (!model) { errBox.hidden = false; errBox.textContent = STR.TtsNoModels; return; }
+  if (!text) { errBox.hidden = false; errBox.textContent = STR.TtsErr + ': ' + STR.TtsText + ' — ?'; return; }
+  var body = { model: model, input: text, response_format: document.getElementById('tts-format').value };
+  var voice = document.getElementById('tts-voice').value.trim();
+  if (voice) body.voice = voice;
+  var instruct = document.getElementById('tts-instruct').value.trim();
+  if (instruct) body.instructions = instruct;
+  var speed = parseFloat(document.getElementById('tts-speed').value);
+  if (speed > 0 && speed !== 1) body.speed = speed;
+  btn.disabled = true;
+  errBox.hidden = true;
+  result.hidden = true;
+  status.textContent = STR.TtsRunning;
+  var t0 = Date.now();
+  fetch(ttsURL('/admin/api/tts/speech'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+    .then(function (r) {
+      var ct = r.headers.get('Content-Type') || '';
+      if (!r.ok || ct.indexOf('json') >= 0) {
+        return r.json().catch(function () { return { error: 'HTTP ' + r.status }; }).then(function (e) {
+          throw new Error((e && e.error) ? (typeof e.error === 'string' ? e.error : JSON.stringify(e.error)) : ('HTTP ' + r.status));
+        });
+      }
+      return r.blob().then(function (blob) { return { blob: blob, headers: r.headers }; });
+    })
+    .then(function (res) {
+      var took = ((Date.now() - t0) / 1000).toFixed(1);
+      var dur = res.headers.get('X-Audio-Duration');
+      var audio = document.getElementById('tts-audio');
+      if (audio.src) URL.revokeObjectURL(audio.src);
+      audio.src = URL.createObjectURL(res.blob);
+      var ext = body.response_format === 'mp3' ? 'mp3' : 'wav';
+      var save = document.getElementById('tts-save');
+      save.href = audio.src;
+      save.download = 'speech.' + ext;
+      result.hidden = false;
+      status.textContent = dur
+        ? fmt(STR.TtsResult, dur, took, res.headers.get('X-TTS-Cached') || '0', res.headers.get('X-TTS-Retried') || '0')
+        : fmt(STR.TtsResult, '?', took, '?', '?');
+    })
+    .catch(function (e) {
+      errBox.hidden = false;
+      errBox.textContent = STR.TtsErr + ': ' + e.message;
+      status.textContent = '';
+    })
+    .then(function () { btn.disabled = false; });
+}
+document.querySelector('[data-pane="tts"]').addEventListener('click', ttsInit);
+if (initialTab === 'tts') { ttsInit(); }
 // вход вкладки «Примеры» — подгрузить модели (кэш на страницу)
 document.querySelector('[data-pane="examples"]').addEventListener('click', rebuildExampleModels);
 if (initialTab === 'examples') { rebuildExampleModels(); }

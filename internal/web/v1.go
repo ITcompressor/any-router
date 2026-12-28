@@ -15,16 +15,21 @@ import (
 	"github.com/ITcompressor/any-router/internal/store"
 )
 
-// chatPaths — POST-маршруты, где модель берётся из JSON-тела.
+// chatPaths — POST-маршруты, где модель берётся из JSON-тела. Синтез речи
+// (/v1/audio/speech, OpenAI Audio API) — тоже: тело JSON с model, ответ —
+// бинарное аудио (proxy.Chat для этого пути не захватывает тело в экспорт и
+// ждёт заголовок апстрима дольше: озвучка длинного текста идёт минуты).
 var chatPaths = map[string]bool{
 	"/v1/chat/completions": true,
 	"/v1/completions":      true,
 	"/v1/embeddings":       true,
 	"/v1/systemone":        true,
+	"/v1/audio/speech":     true,
 }
 
 // v1 — точки входа /v1/*: Bearer-авторизация выше; POST-маршруты, где модель
-// берётся из тела (chat/completions, completions, embeddings, systemone),
+// берётся из тела (chat/completions, completions, embeddings, systemone,
+// audio/speech),
 // проксируются с перезаписью модели, GET /v1/models — агрегированный список,
 // прочее — JSON 404.
 func (s *Server) v1(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +42,7 @@ func (s *Server) v1(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	proxy.WriteError(w, http.StatusNotFound,
-		"маршрут %s %s: /v1 умеет POST chat|completions|embeddings|systemone и GET /v1/models",
+		"маршрут %s %s: /v1 умеет POST chat|completions|embeddings|systemone|audio/speech и GET /v1/models",
 		r.Method, r.URL.Path)
 }
 
